@@ -1,6 +1,6 @@
 {
   "name": "@query_rails/client",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": false,
   "type": "module",
   "main": "./dist/index.js",
@@ -35,7 +35,8 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@cubejs-client/core": "^1.3.69"
+    "@cubejs-client/core": "^1.3.69",
+    "@polyglot-sql/sdk": "^0.5.10"
   },
   "devDependencies": {
     "vitest": "^4.0.8"

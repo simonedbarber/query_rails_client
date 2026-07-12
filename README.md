@@ -1,12 +1,12 @@
 # @query_rails/client
 
-Framework-free TypeScript data-access layer for the [QueryRails](https://github.com/simonedbarber/query_rails) embedded-BI platform. It owns the scope-aware Cube.js proxy resolution, a deferred-resolution Cube.js client factory, and extended-metadata fetching — the primitives the web app (and future embedded consumers) wrap with reactive framework bindings.
+Framework-free TypeScript data-access layer for the [QueryRails](https://github.com/simonedbarber/query_rails) embedded-BI platform. It owns the scope-aware Cube.js proxy resolution, a deferred-resolution Cube.js client factory, extended-metadata fetching, and the Cube-SQL → extended-REST reverse transform — the primitives the web app (and future embedded consumers) wrap with reactive framework bindings.
 
 - **No framework coupling.** Pure TypeScript — no Nuxt, Vue, React, Prisma, or ZenStack imports.
 - **Request-time resolution.** The Cube.js client's request URL and Bearer token are resolved *on each request* via caller-supplied resolvers, so a client can be constructed before the tenant/org id or auth session have hydrated.
-- **Single runtime dependency:** [`@cubejs-client/core`](https://github.com/cube-js/cube.js) only.
+- **Runtime dependencies:** [`@cubejs-client/core`](https://github.com/cube-js/cube.js) and [`@polyglot-sql/sdk`](https://www.npmjs.com/package/@polyglot-sql/sdk) (loaded lazily — its WASM parser is only initialized on first use of the SQL reverse transform).
 
-> **Scope.** This is the QueryRails-ecosystem client. The proxy URL scheme (`/api/organizations|tenants/<id>/proxies/cube`) and cookie-auth meta fetch match the QueryRails NestJS API. It is not a generic BI client.
+> **Scope.** This is the QueryRails-ecosystem client. The compile-scoped proxy URL scheme (`/api/tenants/:t/data-sources/:id/proxies/cube`, `/api/tenants/:t/products/:id/proxies/cube`, `/api/organizations/:o/products/:id/cube`) and cookie-auth meta fetch match the QueryRails NestJS API. It is not a generic BI client.
 
 ## Install
 
@@ -23,16 +23,45 @@ Requires Node >= 20 and `@cubejs-client/core` as a peer (bundled as a regular de
 ### URL resolution
 
 ```ts
-import { normalizeApiUrl, buildCubeProxyUrl, type CubeScope } from '@query_rails/client'
+import {
+  normalizeApiUrl,
+  buildScopedCubeBase,
+  type CubeScopeDescriptor,
+  type CubeRouteScope,
+} from '@query_rails/client'
 
 const base = normalizeApiUrl(process.env.API_URL) // strips trailing slash, defaults to http://localhost:3001
 
-// scope-aware proxy base (no trailing /cubesql)
-const proxy = buildCubeProxyUrl(base, 'org', { tenantId: 't1', orgId: 'o9' })
-// => '<base>/api/organizations/o9/proxies/cube'
+// compile-scope-aware proxy base (no trailing /cubesql)
+const proxy = buildScopedCubeBase(
+  base,
+  'org',                                  // route context: 'tenant' | 'org'
+  { tenantId: 't1', orgId: 'o9' },        // route ids
+  { type: 'product', id: 'p42' },         // concrete compile scope
+)
+// => '<base>/api/organizations/o9/products/p42/cube'
 ```
 
-`buildCubeProxyUrl(apiBase, scope, ids)` routes to the organization proxy when `scope === 'org'` **and** `orgId` is present; otherwise it falls back to the tenant proxy. Raw-`fetch` SQL callers append `/cubesql`; the Cube.js client points at this base directly.
+`buildScopedCubeBase(apiBase, routeScope, ids, scope)` reflects QueryRails' per-source / per-product Cube compile isolation (the legacy per-tenant/org `buildCubeProxyUrl` was removed):
+
+- `data_source` scope → `…/api/tenants/:tenantId/data-sources/:id/proxies/cube`
+- `product` scope, org route with a resolved `orgId` → `…/api/organizations/:orgId/products/:id/cube`
+- `product` scope, tenant route (or org id unresolved) → `…/api/tenants/:tenantId/products/:id/proxies/cube`
+
+Raw-`fetch` SQL callers append `/cubesql`; the Cube.js client points at this base directly.
+
+### Cube-SQL → extended-REST reverse transform
+
+```ts
+import { decomposeForExplorer, analyzeSqlStructure, extractSeriesColumns } from '@query_rails/client'
+
+// Turn a Cube SQL string + extended meta into an explorer-ready REST query shape
+const model = await decomposeForExplorer(sql, meta)
+const shape = analyzeSqlStructure(sql)
+const series = extractSeriesColumns(sql)
+```
+
+These parse Cube SQL (via the lazily-initialized `@polyglot-sql/sdk` WASM parser — no network) back into the extended-REST query shape the explorer/chart layer consumes.
 
 ### Cube.js client factory
 
@@ -88,7 +117,10 @@ The low-level transport that `createCubeClient` builds on. Wraps Cube.js's `Http
 | Symbol | Kind | Module |
 |---|---|---|
 | `normalizeApiUrl`, `DEFAULT_API_BASE_URL` | fn, const | `url` |
-| `buildCubeProxyUrl`, `CubeScope` | fn, type | `url` |
+| `buildScopedCubeBase` | fn | `url` |
+| `CubeScopeType`, `CubeScopeDescriptor`, `CubeRouteScope`, `CubeScopeIds` | types | `url` |
+| `decomposeForExplorer`, `analyzeSqlStructure`, `extractSeriesColumns` | fn | `sql-to-rest` |
+| `ExplorerModel`, `RestQueryShape`, `InlineMeasure`, `InlineDimension`, `SqlShape`, `SeriesColumn`, `Grain`, `AggFn` | types | `sql-to-rest` |
 | `createCubeClient`, `CreateCubeClientOptions` | fn, type | `client` |
 | `createDeferredApiUrlTransport`, `DeferredApiUrlTransportOptions` | fn, type | `transport` |
 | `fetchExtendedMeta`, `CUBE_META_QUERY_DEFAULTS` | fn, const | `meta` |
@@ -102,9 +134,9 @@ This package deliberately ships no framework code. Reactive wrappers (e.g. Nuxt 
 
 ```bash
 pnpm install
-pnpm --filter @query_rails/client build      # tsc -> dist/
-pnpm --filter @query_rails/client test       # vitest run
-pnpm --filter @query_rails/client typecheck  # tsc --noEmit
+pnpm build      # tsc -> dist/
+pnpm test       # vitest run
+pnpm typecheck  # tsc --noEmit
 ```
 
 Tests are co-located as `*.test.ts` (excluded from the published `dist/`).

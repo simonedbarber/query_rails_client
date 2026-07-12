@@ -7,10 +7,12 @@
  * resolution Cube.js client factory, and extended-meta fetching.
  *
  * Today this covers the Cube data-access surface:
- *  - `buildCubeProxyUrl` / `normalizeApiUrl` — scope-aware proxy + API-origin resolution
+ *  - `buildScopedCubeBase` / `normalizeApiUrl` — scope-aware proxy + API-origin resolution
  *  - `createCubeClient` (+ `createDeferredApiUrlTransport`) — request-time URL/token client
  *  - `fetchExtendedMeta` / `CUBE_META_QUERY_DEFAULTS` — extended meta fetch + query defaults
  *  - `ExtendedCube` / `ExtendedMeta` — the annotated meta response shape
+ *  - `decomposeForExplorer` / `extractSeriesColumns` / `analyzeSqlStructure` —
+ *    the Cube-SQL → extended-REST reverse transform (`./sql-to-rest`)
  *
  * Framework bindings (Nuxt/Vue composables like `useCubeApi`, `useCubeMeta`,
  * the `useCubeClient` facade) live in the consuming app and wrap these
@@ -22,10 +24,27 @@
 
 export {
   normalizeApiUrl,
-  buildCubeProxyUrl,
+  buildScopedCubeBase,
   DEFAULT_API_BASE_URL,
-  type CubeScope,
+  type CubeScopeType,
+  type CubeScopeDescriptor,
+  type CubeRouteScope,
+  type CubeScopeIds,
 } from './url'
+
+export {
+  analyzeSqlStructure,
+  decomposeForExplorer,
+  extractSeriesColumns,
+  type ExplorerModel,
+  type RestQueryShape,
+  type InlineMeasure,
+  type InlineDimension,
+  type SqlShape,
+  type SeriesColumn,
+  type Grain,
+  type AggFn,
+} from './sql-to-rest'
 
 export { createCubeClient, type CreateCubeClientOptions } from './client'
 
